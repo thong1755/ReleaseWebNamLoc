@@ -1,102 +1,193 @@
+﻿; ============================================================================
+;  NamLoc Web API - bộ cài Inno Setup 6 (6.4 trở lên)
+;  Cài: backend đã biên dịch (NamLocAPI.exe, không có source) + Flutter webAPP
+;       + ODBC Driver 17 for SQL Server + chạy nền (Scheduled Task SYSTEM lúc khởi động)
+;       + mở firewall cổng 8000 + tạo .env kết nối CSDL datacanxe của phần mềm cân.
+;  Không build trực tiếp file này: chạy build_setup.ps1 (biên dịch, gom file, truyền mật khẩu).
 ; ============================================================================
-;  NamLoc Web API - Inno Setup script
-;  Tao 1 file setup.exe cai dat: backend (.exe) + Flutter webAPP + driver ODBC
-;  + dang ky chay nen bang Windows Service (NSSM) + mo firewall cong 8000.
-;
-;  Cach dung:
-;    1. Chay build\build_nuitka.bat truoc (tao thu muc build\dist\main.dist).
-;    2. Dat nssm.exe va msodbcsql.msi vao thu muc build\ (xem BUILD_README.md).
-;    3. Mo file nay bang Inno Setup Compiler -> Build -> ra Output\NamLoc_Setup.exe
-; ============================================================================
-
 #define AppName      "NamLoc Web API"
-#define AppVersion   "1.0.0"
-#define Publisher    "NamLoc"
-#define ServiceName  "NamLocAPI"
+#define TaskName     "NamLocAPI"
 #define ExeName      "NamLocAPI.exe"
 #define HttpPort     "8000"
-; Thu muc chua ket qua build cua Nuitka (tuong doi so voi file .iss nay):
-#define DistDir      "dist\main.dist"
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
+#ifndef BuildStamp
+  #define BuildStamp GetDateTimeString('yyyymmdd', '', '')
+#endif
+#ifndef StageDir
+  #define StageDir "stage"
+#endif
+#ifndef DefaultDbPassword
+  #define DefaultDbPassword ""
+#endif
+#ifndef SetupPassword
+  #error Thiếu SetupPassword: chạy build_setup.ps1 (đọc build\setup_password.local.txt)
+#endif
 
 [Setup]
-AppId={{B7C4F2A1-NAMLOC-API-0001-000000000001}
+AppId={{6F0B8E2A-4C1D-4B7E-9A55-2D3C8E1F7A90}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher={#Publisher}
-DefaultDirName={autopf}\NamLoc
-DefaultGroupName=NamLoc
+AppVerName={#AppName} {#AppVersion} ({#BuildStamp})
+AppPublisher=NamLoc
+DefaultDirName={autopf}\NamLoc\WebAPI
+UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
 OutputDir=Output
-OutputBaseFilename=NamLoc_Setup
-Compression=lzma2/max
+OutputBaseFilename=NamLoc_WebAPI_Setup_{#BuildStamp}
+UninstallDisplayIcon={app}\{#ExeName}
+Compression=lzma2
 SolidCompression=yes
-ArchitecturesInstallIn64BitMode=x64compatible
-PrivilegesRequired=admin
 WizardStyle=modern
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=6.3
+; Hỏi mật khẩu khi mở bộ cài; mã hóa file bên trong (gồm mật khẩu DB điền sẵn)
+Password={#SetupPassword}
+Encryption=yes
 
 [Languages]
-Name: "vi"; MessagesFile: "compiler:Default.isl"
-
-[Files]
-; Toan bo ket qua build (exe + thu vien + webAPP + msodbcsql.msi + nssm.exe + .env.template)
-Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Dirs]
 Name: "{app}\Logs"
+; Thư mục ảnh dùng chung với phần mềm cân (người dùng thường ghi được)
+Name: "{code:GetPicturePath}"; Permissions: users-modify; Flags: uninsneveruninstall
+
+[Files]
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "prereqs\msodbcsql.msi"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsOdbcDriver
 
 [Run]
-; --- 1. Cai driver ODBC cho SQL Server (chay ngam, tu dong dong y license) ---
-Filename: "msiexec.exe"; \
-  Parameters: "/i ""{app}\msodbcsql.msi"" /qn IACCEPTMSODBCSQLLICENSETERMS=YES"; \
-  StatusMsg: "Dang cai ODBC Driver cho SQL Server..."; \
-  Flags: waituntilterminated; Check: NeedsOdbcDriver
-
-; --- 2. Mo firewall cong HTTP ---
-Filename: "netsh.exe"; \
-  Parameters: "advfirewall firewall add rule name=""{#AppName} {#HttpPort}"" dir=in action=allow protocol=TCP localport={#HttpPort}"; \
-  StatusMsg: "Dang mo cong tuong lua {#HttpPort}..."; \
+Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\msodbcsql.msi"" /qn /norestart IACCEPTMSODBCSQLLICENSETERMS=YES"; \
+  StatusMsg: "Đang cài ODBC Driver 17 for SQL Server..."; Flags: runhidden waituntilterminated; Check: NeedsOdbcDriver
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#AppName} {#HttpPort}"""; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#AppName} {#HttpPort}"" dir=in action=allow protocol=TCP localport={#HttpPort}"; \
+  StatusMsg: "Đang mở firewall cổng {#HttpPort}..."; Flags: runhidden waituntilterminated
+; Chạy nền: task SYSTEM lúc khởi động máy, gọi run_service.cmd (tự chạy lại khi chương trình dừng)
+Filename: "schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC ONSTART /RU SYSTEM /RL HIGHEST /TR ""\""{app}\run_service.cmd\"""""; \
+  StatusMsg: "Đang đăng ký chạy nền..."; Flags: runhidden waituntilterminated
+Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""$s = (Get-ScheduledTask -TaskName '{#TaskName}').Settings; $s.ExecutionTimeLimit = 'PT0S'; $s.DisallowStartIfOnBatteries = $false; $s.StopIfGoingOnBatteries = $false; Set-ScheduledTask -TaskName '{#TaskName}' -Settings $s"""; \
   Flags: runhidden waituntilterminated
-
-; --- 3. Dang ky Windows Service bang NSSM ---
-Filename: "{app}\nssm.exe"; Parameters: "install {#ServiceName} ""{app}\{#ExeName}"""; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} AppDirectory ""{app}"""; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} DisplayName ""{#AppName}"""; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} Start SERVICE_AUTO_START"; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} AppStdout ""{app}\Logs\api.log"""; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} AppStderr ""{app}\Logs\api-error.log"""; Flags: runhidden waituntilterminated
-Filename: "{app}\nssm.exe"; Parameters: "set {#ServiceName} AppRotateFiles 1"; Flags: runhidden waituntilterminated
-
-; --- 4. Khoi dong service ---
-Filename: "{app}\nssm.exe"; Parameters: "start {#ServiceName}"; \
-  StatusMsg: "Dang khoi dong dich vu {#AppName}..."; Flags: runhidden waituntilterminated
+Filename: "schtasks.exe"; Parameters: "/Run /TN ""{#TaskName}"""; StatusMsg: "Đang khởi động {#AppName}..."; Flags: runhidden waituntilterminated
+Filename: "http://localhost:{#HttpPort}/webapp/"; Description: "Mở trang giám sát (http://localhost:{#HttpPort}/webapp/)"; Flags: postinstall shellexec nowait skipifsilent unchecked
 
 [UninstallRun]
-; Dung + go service truoc khi xoa file
-Filename: "{app}\nssm.exe"; Parameters: "stop {#ServiceName}"; Flags: runhidden waituntilterminated; RunOnceId: "StopSvc"
-Filename: "{app}\nssm.exe"; Parameters: "remove {#ServiceName} confirm"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSvc"
+Filename: "schtasks.exe"; Parameters: "/End /TN ""{#TaskName}"""; Flags: runhidden waituntilterminated; RunOnceId: "EndTask"
+Filename: "taskkill.exe"; Parameters: "/F /IM {#ExeName}"; Flags: runhidden waituntilterminated; RunOnceId: "KillExe"
+Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""{#TaskName}"""; Flags: runhidden waituntilterminated; RunOnceId: "DelTask"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#AppName} {#HttpPort}"""; Flags: runhidden waituntilterminated; RunOnceId: "DelFw"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Logs"
+Type: files; Name: "{app}\.env"
 
 [Code]
-{ Tao .env tu .env.template neu may khach chua co (khong ghi de cau hinh da chinh) }
-procedure CurStepChanged(CurStep: TSetupStep);
 var
-  EnvFile, TplFile: string;
+  DbPage: TInputQueryWizardPage;
+  PicPage: TInputDirWizardPage;
+
+function PrevAppDir: String;
 begin
-  if CurStep = ssPostInstall then
+  Result := '';
+  RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B8E2A-4C1D-4B7E-9A55-2D3C8E1F7A90}_is1',
+    'InstallLocation', Result);
+end;
+
+{ Đọc giá trị KEY=... trong .env của lần cài trước (cài lại/cập nhật giữ cấu hình cũ) }
+function OldEnv(const Key, Default: String): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Dir, Line: String;
+begin
+  Result := Default;
+  Dir := PrevAppDir;
+  if (Dir = '') or not LoadStringsFromFile(AddBackslash(Dir) + '.env', Lines) then Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
   begin
-    EnvFile := ExpandConstant('{app}\.env');
-    TplFile := ExpandConstant('{app}\.env.template');
-    if (not FileExists(EnvFile)) and FileExists(TplFile) then
-      FileCopy(TplFile, EnvFile, False);
+    Line := Trim(Lines[I]);
+    if Pos(Key + '=', Line) = 1 then
+    begin
+      Result := Copy(Line, Length(Key) + 2, MaxInt);
+      Exit;
+    end;
   end;
 end;
 
-{ Chi cai ODBC Driver neu chua co (kiem tra khoa registry cua Driver 17) }
+procedure InitializeWizard;
+begin
+  DbPage := CreateInputQueryPage(wpSelectDir, 'Kết nối CSDL phần mềm cân',
+    'Máy chủ SQL Server có CSDL datacanxe',
+    'Cài trên máy chủ trạm cân: giữ 127.0.0.1. Tài khoản clientapp do bộ cài phần mềm cân tạo.' + #13#10 +
+    'Cài im lặng: /DBSERVER=... /DBUSER=... /DBPASS=... /PICTURE=...');
+  DbPage.Add('Máy chủ SQL (IP hoặc tên):', False);
+  DbPage.Add('Cổng:', False);
+  DbPage.Add('Tài khoản SQL:', False);
+  DbPage.Add('Mật khẩu:', True);
+  DbPage.Values[0] := ExpandConstant('{param:DBSERVER|' + OldEnv('DB_SERVER', '127.0.0.1') + '}');
+  DbPage.Values[1] := ExpandConstant('{param:DBPORT|' + OldEnv('DB_PORT', '1433') + '}');
+  DbPage.Values[2] := ExpandConstant('{param:DBUSER|' + OldEnv('DB_USERNAME', 'clientapp') + '}');
+  DbPage.Values[3] := ExpandConstant('{param:DBPASS|' + OldEnv('DB_PASSWORD', '{#DefaultDbPassword}') + '}');
+
+  PicPage := CreateInputDirPage(DbPage.ID, 'Thư mục ảnh', 'Nơi phần mềm cân lưu ảnh camera',
+    'Phải trùng đường dẫn ảnh trong phần mềm cân (bảng imageprocess, mặc định C:\Picture).', False, '');
+  PicPage.Add('');
+  PicPage.Values[0] := ExpandConstant('{param:PICTURE|' + OldEnv('PICTURE_BASE_PATH', 'C:\Picture') + '}');
+end;
+
+function GetPicturePath(Param: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(PicPage.Values[0]);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = DbPage.ID) and ((Trim(DbPage.Values[0]) = '') or (Trim(DbPage.Values[2]) = '') or (DbPage.Values[3] = '')) then
+  begin
+    MsgBox('Hãy nhập máy chủ, tài khoản và mật khẩu SQL.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
 function NeedsOdbcDriver: Boolean;
 begin
-  Result := not RegKeyExists(HKLM,
-    'SOFTWARE\ODBC\ODBCINST.INI\ODBC Driver 17 for SQL Server');
+  Result := not RegKeyExists(HKLM, 'SOFTWARE\ODBC\ODBCINST.INI\ODBC Driver 17 for SQL Server');
+end;
+
+{ Cài lại / cập nhật: dừng bản đang chạy để ghi đè được file }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec('schtasks.exe', '/End /TN "{#TaskName}"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec('taskkill.exe', '/F /IM {#ExeName}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Env, EnvFile: String;
+  Code: Integer;
+begin
+  { ssInstall: trước khi chép file và trước các lệnh [Run] khởi động chương trình }
+  if CurStep <> ssInstall then Exit;
+  ForceDirectories(ExpandConstant('{app}'));
+  EnvFile := ExpandConstant('{app}\.env');
+  Env := '# Cau hinh NamLoc Web API (bo cai tao). Sua xong: schtasks /End /TN {#TaskName} roi schtasks /Run /TN {#TaskName}' + #13#10 +
+         'DB_SERVER=' + Trim(DbPage.Values[0]) + #13#10 +
+         'DB_PORT=' + Trim(DbPage.Values[1]) + #13#10 +
+         'DB_NAME=datacanxe' + #13#10 +
+         'DB_USERNAME=' + Trim(DbPage.Values[2]) + #13#10 +
+         'DB_PASSWORD=' + DbPage.Values[3] + #13#10 +
+         'DB_DRIVER=ODBC Driver 17 for SQL Server' + #13#10 +
+         'DB_TRUSTED_CONNECTION=no' + #13#10 +
+         'PICTURE_BASE_PATH=' + GetPicturePath('') + #13#10;
+  SaveStringToFile(EnvFile, Env, False);
+  { .env có mật khẩu DB: chỉ Administrators và SYSTEM đọc được }
+  Exec('icacls.exe', '"' + EnvFile + '" /inheritance:r /grant:r *S-1-5-32-544:F *S-1-5-18:F',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

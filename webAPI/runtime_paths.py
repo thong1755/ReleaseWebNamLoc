@@ -9,6 +9,15 @@ kể cả khi chạy dưới dạng Windows Service (thư mục làm việc có 
 import sys
 import pathlib
 
+# Khi chạy nền (Scheduled Task / Service), stdout bị chuyển ra file log với mã hoá
+# mặc định của Windows (cp1252): print() có tiếng Việt/emoji sẽ lỗi và làm sập
+# chương trình. Ép UTF-8 và thay ký tự không ghi được thay vì báo lỗi.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 # Nuitka đặt thuộc tính __compiled__ cho mỗi module đã biên dịch.
 # PyInstaller đặt sys.frozen = True. Bắt cả hai cho chắc.
 _FROZEN = bool(getattr(sys, "frozen", False) or globals().get("__compiled__"))

@@ -2,6 +2,8 @@ from sqlalchemy import create_engine, Column, String, Integer, Date, DECIMAL
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import os
+import re
+from urllib.parse import quote_plus
 from dotenv import load_dotenv
 from runtime_paths import env_path
 
@@ -27,7 +29,8 @@ def build_database_url():
     # Build connection string
     if username and password:
         # SQL Server Authentication
-        conn_str = f"mssql+pyodbc://{username}:{password}@{server}:{port}/{database}"
+        # quote_plus: mật khẩu có ký tự @ : / # % ... không làm hỏng URL
+        conn_str = f"mssql+pyodbc://{quote_plus(username)}:{quote_plus(password)}@{server}:{port}/{database}"
     else:
         # Windows Authentication
         conn_str = f"mssql+pyodbc://{server}:{port}/{database}"
@@ -42,7 +45,7 @@ def build_database_url():
 
 # Database URL
 DATABASE_URL = build_database_url()
-print(f"🔗 Database URL: {DATABASE_URL}")
+print("🔗 Database URL: " + re.sub(r"://([^:/@]*):[^@]*@", r"://\1:***@", DATABASE_URL))
 
 # Create SQLAlchemy engine
 engine = create_engine(DATABASE_URL, echo=False)

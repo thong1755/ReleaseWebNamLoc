@@ -2,8 +2,11 @@
 .venv_build/
 webAPI/build/dist/
 webAPI/build/Output/
-webAPI/build/nssm.exe
+webAPI/build/stage/
+webAPI/build/prereqs/
 webAPI/build/msodbcsql.msi
+# mat khau bo cai / DB (khong commit)
+*.local.txt
 
 # Python
 __pycache__/
@@ -55,7 +58,7 @@ node_modules/
 *.bat
 *.vbs
 # nhung van giu script build (dat sau *.bat de ghi de ngoai le)
-!webAPI/build/build_nuitka.bat
+!webAPI/build/run_service.cmd
 
 # Picture storage (if not needed in repo)
 !webAPI/
