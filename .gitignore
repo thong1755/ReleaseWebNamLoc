@@ -1,3 +1,10 @@
+# Build artifacts (Nuitka / Inno Setup)
+.venv_build/
+webAPI/build/dist/
+webAPI/build/Output/
+webAPI/build/nssm.exe
+webAPI/build/msodbcsql.msi
+
 # Python
 __pycache__/
 *.pyc
@@ -47,6 +54,8 @@ node_modules/
 *.msi
 *.bat
 *.vbs
+# nhung van giu script build (dat sau *.bat de ghi de ngoai le)
+!webAPI/build/build_nuitka.bat
 
 # Picture storage (if not needed in repo)
 !webAPI/

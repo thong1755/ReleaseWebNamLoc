@@ -13,8 +13,9 @@ import re
 import mimetypes
 from io import BytesIO
 
-# Load environment variables
-load_dotenv()
+# Load environment variables (đọc .env nằm cạnh .exe/main.py, đúng cả khi chạy Service)
+from runtime_paths import env_path, webapp_dir
+load_dotenv(env_path())
 
 from database import get_db, create_tables, User as DBUser, Nhapkho, Xuatkho, Canthue, Nhaptau, Loaihang, Khachhang, Xe, Camera
 from schemas import (
@@ -75,7 +76,7 @@ app.add_middleware(
 from fastapi.staticfiles import StaticFiles
 import pathlib
 
-webapp_path = pathlib.Path(__file__).parent.parent / "webAPP"
+webapp_path = webapp_dir()
 app.mount("/webapp", StaticFiles(directory=str(webapp_path), html=True), name="webapp")
 
 

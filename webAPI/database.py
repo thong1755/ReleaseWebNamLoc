@@ -3,9 +3,10 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import os
 from dotenv import load_dotenv
+from runtime_paths import env_path
 
-# Load environment variables
-load_dotenv()
+# Load environment variables (đọc .env cạnh .exe/main.py, đúng cả khi chạy Service)
+load_dotenv(env_path())
 
 def build_database_url():
     """Build database URL từ các tham số environment"""
